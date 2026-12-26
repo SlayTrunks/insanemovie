@@ -98,6 +98,12 @@ const Navbar = () => {
   const goItem = (item) => {
     const title = item.title || item.name
     addRecentSearch(title)
+    if (item.media_type === 'person') {
+      setOpen(false)
+      setValue('')
+      router.push(`/person/${item.id}`)
+      return
+    }
     rememberTitle(item.id, title)
     setOpen(false)
     setValue('')

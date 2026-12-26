@@ -1,14 +1,14 @@
 'use client'
 import Image from 'next/image'
-import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FaArrowLeft, FaHeart, FaStar } from 'react-icons/fa'
+import { FaHeart, FaStar } from 'react-icons/fa'
+import TheaterFrame from '@/components/TheaterFrame'
+import WatchlistButton from '@/components/WatchlistButton'
 import { buildEmbedUrl, DEFAULT_AGGREGATOR, getAggregator } from '@/lib/aggregators'
 import { clearContinueEntry, getContinueEntry, saveContinueEntry, touchContinueEntry } from '@/lib/continueWatching'
 import { fetchTmdb, getCached, getTitleHint } from '@/lib/tmdb'
 import { addHistory, hasItem, markEpisodeWatched, onLibraryChange, readLibrary, setRating, toggleItem } from '@/lib/watchlist'
-import WatchlistButton from '@/components/WatchlistButton'
 
 const EMBED_ORIGIN = 'https://embed.vidrift.net'
 const IMG = 'https://image.tmdb.org/t/p'
@@ -101,8 +101,13 @@ const Page = ({ params }) => {
       title,
       poster: details?.poster_path || null,
       genres: (details?.genres || []).map((g) => g.id),
+      runtime: details?.episode_run_time?.[0] || 0,
+      vote_average: details?.vote_average || 0,
+      first_air_date: details?.first_air_date || null,
+      original_language: details?.original_language || null,
+      origin_country: details?.origin_country || [],
     })
-  }, [params.slug, title, details?.poster_path, details?.genres, season, episode])
+  }, [params.slug, title, details, season, episode])
 
   const syncUpNext = useCallback(() => {
     if (!iframeRef.current?.contentWindow) return
@@ -118,10 +123,9 @@ const Page = ({ params }) => {
       },
       EMBED_ORIGIN
     )
-  }, [seasonData, season, episode])
+  }, [episode, season, seasonData])
 
   useEffect(() => {
-    // Change season and episode together without the season loader resetting to episode 1
     const goTo = (s, e) => {
       if (s !== season) queryRef.current = { s, e }
       setSeason(s)
@@ -139,7 +143,7 @@ const Page = ({ params }) => {
         return
       }
       if (data.type === 'vidrift:nextup-play' && data.season > 0 && data.episode > 0) {
-        goTo(Number(data.season), Number(data.episode) + 1)
+        goTo(Number(data.season), Number(data.episode))
         return
       }
       if (data.type === 'vidrift:progress' || data.type === 'vidrift:paused' || data.type === 'vidrift:state') {
@@ -204,138 +208,96 @@ const Page = ({ params }) => {
   )
   const iframeKey = `${src}:${retry}`
 
+  const subtitle = `S${season} · E${episode}${currentEpisode?.name ? ` — ${currentEpisode.name}` : ''}`
+
+  const actions = (
+    <>
+      <WatchlistButton type="tv" id={params.slug} meta={meta} variant="button" />
+      <button
+        type="button"
+        className={`secondary-btn watchlist-action ${favorite ? 'active' : ''}`}
+        onClick={() => toggleItem('favorites', 'tv', params.slug, meta)}
+        aria-label="Favorite"
+      ><FaHeart size={14} /></button>
+      <div className="star-rating">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" className={`star-btn ${n <= myRating ? 'on' : ''}`} onClick={() => {
+            const next = myRating === n ? 0 : n
+            setMyRating(next)
+            setRating('tv', params.slug, next, { title, poster: meta.poster })
+          }} aria-label={`Rate ${n} out of 5`}><FaStar /></button>
+        ))}
+      </div>
+    </>
+  )
+
   return (
-    <div className="page-shell">
-      <Navbar />
-      <main className="content-wrap watch-page">
-        <Link href={`/tv/${params.slug}`} className="back-link"><FaArrowLeft size={12} /> Back to details</Link>
+    <TheaterFrame
+      title={title}
+      subtitle={subtitle}
+      backdrop={details?.backdrop_path}
+      backHref={`/tv/${params.slug}`}
+      sidebarLabel="Episodes"
+      iframeRef={iframeRef}
+      iframeKey={iframeKey}
+      src={src}
+      iframeTitle="TV player"
+      onLoad={handleLoad}
+      wontPlay={wontPlay}
+      wontPlayHeading="This episode isn't playing right now"
+      wontPlayMessage="VidRift couldn’t load this episode. Try again or pick another episode."
+      onRetry={retryPlayer}
+      resumeNotice={resumeNotice}
+      onDismissResume={() => setResumeNotice('')}
+      actions={actions}
+    >
+      <h2>Episodes</h2>
+      <label className="select-label" htmlFor="season-select">Season</label>
+      <select
+        id="season-select"
+        className="select-input"
+        value={season}
+        onChange={(e) => setSeason(Number(e.target.value))}
+      >
+        {seasons.map((s) => (
+          <option key={s.id || s.season_number} value={s.season_number}>
+            {s.name || `Season ${s.season_number}`}
+          </option>
+        ))}
+      </select>
 
-        <div className="watch-layout">
-          <section className="panel player-panel">
-            <div className="player-header">
-              <div>
-                <div className="eyebrow">Now playing</div>
-                <h1>{title}</h1>
-                <p>Season {season} · Episode {episode}{currentEpisode?.name ? ` — ${currentEpisode.name}` : ''}</p>
-              </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <WatchlistButton type="tv" id={params.slug} meta={meta} variant="button" />
-                <button
-                  type="button"
-                  className={`secondary-btn watchlist-action ${favorite ? 'active' : ''}`}
-                  onClick={() => toggleItem('favorites', 'tv', params.slug, meta)}
-                  aria-label="Favorite"
-                ><FaHeart size={14} /></button>
-                <div className="star-rating">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button key={n} type="button" className={`star-btn ${n <= myRating ? 'on' : ''}`} onClick={() => {
-                      const next = myRating === n ? 0 : n
-                      setMyRating(next)
-                      setRating('tv', params.slug, next, { title, poster: meta.poster })
-                    }} aria-label={`Rate ${n} out of 5`}><FaStar /></button>
-                  ))}
-                </div>
-              </div>
-            </div>
+      <div className="theater-episode-count">
+        {episodes.length ? `${episodes.length} episode${episodes.length === 1 ? '' : 's'}` : 'Loading episodes...'}
+      </div>
 
-            <div className="player-box">
-              <iframe
-                ref={iframeRef}
-                key={iframeKey}
-                src={src}
-                className="player-frame"
-                allowFullScreen
-                allow="encrypted-media; autoplay; picture-in-picture"
-                title="TV player"
-                onLoad={handleLoad}
-              />
-              {wontPlay && (
-                <div className="player-status-overlay">
-                  <div>
-                    <h3>This episode isn&apos;t playing right now</h3>
-                    <p>All available servers failed for this episode. Try again in a moment or pick another episode.</p>
-                    <button type="button" className="play-btn" onClick={retryPlayer}>Retry player</button>
-                  </div>
-                </div>
+      <div className="episode-cards">
+        {episodes.map((ep) => (
+          <button
+            key={ep.id}
+            type="button"
+            className={`episode-card ${episode === ep.episode_number ? 'active' : ''}`}
+            style={{ width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
+            onClick={() => setEpisode(ep.episode_number)}
+          >
+            <div className="episode-still">
+              {ep.still_path && (
+                <Image src={`${IMG}/w300${ep.still_path}`} alt={ep.name || `Episode ${ep.episode_number}`} fill sizes="110px" loading="lazy" />
               )}
+              {watchedEpisodes[`tv:${params.slug}:${season}:${ep.episode_number}`] && <span className="watched-badge">Watched</span>}
             </div>
-
-            {resumeNotice && (
-              <div className="resume-toast">
-                <span>{resumeNotice}</span>
-                <button type="button" onClick={() => setResumeNotice('')} aria-label="Dismiss">×</button>
-              </div>
-            )}
-
-            <p className="shortcut-hints">
-              Player shortcuts: <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> seek · <kbd>F</kbd> fullscreen · <kbd>M</kbd> mute · <kbd>C</kbd> subtitles
-            </p>
-
-            {/* Fallback source selector commented out — VidRift handles all sources
-            <div className="player-toolbar player-toolbar-bottom">
-              <div className="toolbar-group">
-                <label className="toolbar-label" htmlFor="aggregator">Fallback source</label>
-                <select id="aggregator" className="select-input toolbar-select" value={aggregator} onChange={(e) => setAggregator(e.target.value)}>
-                  {AGGREGATORS.map((a) => (<option key={a.id} value={a.id}>{a.name}</option>))}
-                </select>
-              </div>
+            <div className="episode-body">
+              <strong>{ep.episode_number}. {ep.name || `Episode ${ep.episode_number}`}</strong>
+              <span className="episode-sub">
+                {ep.runtime ? `${ep.runtime}m` : ''}
+                {ep.air_date ? ` · ${ep.air_date}` : ''}
+                {ep.vote_average ? ` · ★ ${ep.vote_average.toFixed(1)}` : ''}
+              </span>
+              <p>{ep.overview || 'No episode description available.'}</p>
             </div>
-            */}
-          </section>
-
-          <aside className="panel episode-panel">
-            <h2>Episodes</h2>
-            <p>Choose a season and pick an episode to play.</p>
-
-            <label className="select-label" htmlFor="season-select">Season</label>
-            <select
-              id="season-select"
-              className="select-input"
-              value={season}
-              onChange={(e) => setSeason(Number(e.target.value))}
-            >
-              {seasons.map((s) => (
-                <option key={s.id || s.season_number} value={s.season_number}>
-                  {s.name || `Season ${s.season_number}`}
-                </option>
-              ))}
-            </select>
-
-            <div style={{ marginTop: 18, marginBottom: 12, fontSize: 13, color: '#9aa8bc' }}>
-              {episodes.length ? `${episodes.length} episode${episodes.length === 1 ? '' : 's'}` : 'Loading episodes...'}
-            </div>
-
-            <div className="episode-cards">
-              {episodes.map((ep) => (
-                <button
-                  key={ep.id}
-                  type="button"
-                  className={`episode-card ${episode === ep.episode_number ? 'active' : ''}`}
-                  style={{ width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
-                  onClick={() => setEpisode(ep.episode_number)}
-                >
-                  <div className="episode-still">
-                    {ep.still_path && (
-                      <Image src={`${IMG}/w300${ep.still_path}`} alt={ep.name || `Episode ${ep.episode_number}`} fill sizes="110px" loading="lazy" />
-                    )}
-                    {watchedEpisodes[`tv:${params.slug}:${season}:${ep.episode_number}`] && <span className="watched-badge">Watched</span>}
-                  </div>
-                  <div className="episode-body">
-                    <strong>{ep.episode_number}. {ep.name || `Episode ${ep.episode_number}`}</strong>
-                    <span className="episode-sub">
-                      {ep.runtime ? `${ep.runtime}m` : ''}
-                      {ep.air_date ? ` · ${ep.air_date}` : ''}
-                      {ep.vote_average ? ` · ★ ${ep.vote_average.toFixed(1)}` : ''}
-                    </span>
-                    <p>{ep.overview || 'No episode description available.'}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </aside>
-        </div>
-      </main>
-    </div>
+          </button>
+        ))}
+      </div>
+    </TheaterFrame>
   )
 }
 

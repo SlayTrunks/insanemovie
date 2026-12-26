@@ -39,7 +39,7 @@ const Page = ({ params }) => {
     setLoading(true)
     setError(null)
     setPage(1)
-    fetchTmdb(buildPath(1), { signal: controller.signal })
+    fetchTmdb(`/search/multi?query=${encodeURIComponent(query)}&include_adult=false&language=en-US&page=1`, { signal: controller.signal })
       .then((data) => {
         setResults(filterResults(data))
         setTotalPages(Math.min(data.total_pages || 1, 10))
@@ -109,7 +109,7 @@ const Page = ({ params }) => {
             <div className="search-list">
               {visible.map((item) => {
                 const title = item.title || item.name
-                const href = item.media_type === 'tv' ? `/tv/${item.id}` : `/details/${item.id}`
+                const href = item.media_type === 'tv' ? `/tv/${item.id}` : item.media_type === 'person' ? `/person/${item.id}` : `/details/${item.id}`
                 const poster = item.poster_path || item.profile_path
                 return (
                   <article key={`${item.media_type}-${item.id}`} className="panel search-card">

@@ -255,9 +255,23 @@ export default function Home() {
                 TV Series
               </button>
             </div>
-            <button type="button" className="surprise-btn" onClick={surpriseMe} style={{ marginLeft: 12 }}>
-              <FaShuffle size={12} /> Surprise me
-            </button>
+            <div style={{ display: 'flex', gap: 10, marginLeft: 12, flexWrap: 'wrap' }}>
+              <Link href="/moods" className="surprise-btn" style={{ textDecoration: 'none' }}>
+                Watch by mood
+              </Link>
+              <Link href="/guess" className="surprise-btn" style={{ textDecoration: 'none' }}>
+                🎯 Guess the movie
+              </Link>
+              <Link href="/spin" className="surprise-btn" style={{ textDecoration: 'none' }}>
+                🎡 Spin my list
+              </Link>
+              <Link href="/taste" className="surprise-btn" style={{ textDecoration: 'none' }}>
+                🧬 Taste DNA
+              </Link>
+              <button type="button" className="surprise-btn" onClick={surpriseMe}>
+                <FaShuffle size={12} /> Surprise me
+              </button>
+            </div>
           </section>
 
           <section className="home-layout">
@@ -286,7 +300,7 @@ export default function Home() {
               <p className="panel-sub">The names getting the most attention today.</p>
               <div className="people-list">
                 {(data.artists || []).slice(0, 6).map((person, index) => (
-                  <div key={person.id} className="person-row">
+                  <Link key={person.id} href={`/person/${person.id}`} className="person-row">
                     {person.profile_path ? (
                       <Image
                         className="person-avatar"
@@ -303,7 +317,7 @@ export default function Home() {
                       <strong>{person.name}</strong>
                       <span>{person.known_for_department || 'Artist'}</span>
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
 

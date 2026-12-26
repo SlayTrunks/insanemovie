@@ -59,6 +59,11 @@ export default function MyListPage() {
             <div className="eyebrow">Your personal library</div>
             <h1 className="section-title">My List &amp; activity</h1>
           </div>
+          {watchlist.length > 0 && (
+            <Link href="/spin" className="play-btn" style={{ textDecoration: 'none' }}>
+              🎡 Spin my list
+            </Link>
+          )}
         </div>
 
         {taste.length > 0 && (

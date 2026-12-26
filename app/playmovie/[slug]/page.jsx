@@ -1,16 +1,17 @@
 'use client'
 import Image from 'next/image'
-import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { FaArrowLeft, FaHeart, FaStar } from 'react-icons/fa'
+import { FaHeart, FaStar } from 'react-icons/fa'
+import TheaterFrame from '@/components/TheaterFrame'
+import WatchlistButton from '@/components/WatchlistButton'
 import { buildEmbedUrl, DEFAULT_AGGREGATOR, getAggregator } from '@/lib/aggregators'
 import { clearContinueEntry, getContinueEntry, saveContinueEntry, touchContinueEntry } from '@/lib/continueWatching'
 import { fetchTmdb, getCached, getTitleHint, rememberTitle } from '@/lib/tmdb'
 import { addHistory, hasItem, onLibraryChange, setRating, toggleItem } from '@/lib/watchlist'
-import WatchlistButton from '@/components/WatchlistButton'
 
 const EMBED_ORIGIN = 'https://embed.vidrift.net'
+const IMG = 'https://image.tmdb.org/t/p'
 const fmtTime = (sec) => {
   const s = Math.floor(sec || 0)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -57,6 +58,11 @@ const Page = ({ params }) => {
       title: movie?.title || getTitleHint(params.slug) || 'Movie',
       poster: movie?.poster_path || null,
       genres: (movie?.genres || movie?.genre_ids || []).map((g) => (typeof g === 'object' ? g.id : g)),
+      runtime: movie?.runtime || 0,
+      vote_average: movie?.vote_average || 0,
+      release_date: movie?.release_date || null,
+      original_language: movie?.original_language || null,
+      origin_country: movie?.origin_country || [],
     })
   }, [params.slug, movie])
 
@@ -120,6 +126,11 @@ const Page = ({ params }) => {
   const src = useMemo(() => buildEmbedUrl(current, { type: 'movie', id: params.slug }), [current, params.slug])
   const iframeKey = `${src}:${retry}`
   const title = movie?.title || getTitleHint(params.slug) || 'Movie'
+  const subtitle = [
+    movie?.release_date ? new Date(movie.release_date).getFullYear() : '',
+    movie?.runtime ? `${Math.floor(movie.runtime / 60)}h ${movie.runtime % 60}m` : '',
+    movie?.vote_average ? `★ ${movie.vote_average.toFixed(1)}` : '',
+  ].filter(Boolean).join(' · ')
   const meta = {
     title,
     poster: movie?.poster_path || null,
@@ -129,116 +140,69 @@ const Page = ({ params }) => {
     genres: (movie?.genres || movie?.genre_ids || []).map((g) => (typeof g === 'object' ? g.id : g)),
   }
 
+  const actions = (
+    <>
+      <WatchlistButton type="movie" id={params.slug} meta={meta} variant="button" />
+      <button
+        type="button"
+        className={`secondary-btn watchlist-action ${favorite ? 'active' : ''}`}
+        onClick={() => toggleItem('favorites', 'movie', params.slug, meta)}
+        aria-label="Favorite"
+      ><FaHeart size={14} /></button>
+      <div className="star-rating">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" className={`star-btn ${n <= myRating ? 'on' : ''}`} onClick={() => {
+            const next = myRating === n ? 0 : n
+            setMyRating(next)
+            setRating('movie', params.slug, next, { title, poster: meta.poster })
+          }} aria-label={`Rate ${n} out of 5`}><FaStar /></button>
+        ))}
+      </div>
+    </>
+  )
+
   return (
-    <div className="page-shell">
-      <Navbar />
-      <main className="content-wrap watch-page">
-        <Link href={`/details/${params.slug}`} className="back-link"><FaArrowLeft size={12} /> Back to details</Link>
-
-        <div className="watch-layout">
-          <section className="panel player-panel">
-            <div className="player-header">
-              <div>
-                <div className="eyebrow">Now playing</div>
-                <h1>{title}</h1>
-                <p>
-                  {movie?.release_date ? new Date(movie.release_date).getFullYear() : ''}
-                  {movie?.runtime ? ` · ${Math.floor(movie.runtime / 60)}h ${movie.runtime % 60}m` : ''}
-                  {movie?.vote_average ? ` · ★ ${movie.vote_average.toFixed(1)}` : ''}
-                </p>
-              </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <WatchlistButton type="movie" id={params.slug} meta={meta} variant="button" />
-                <button
-                  type="button"
-                  className={`secondary-btn watchlist-action ${favorite ? 'active' : ''}`}
-                  onClick={() => toggleItem('favorites', 'movie', params.slug, meta)}
-                  aria-label="Favorite"
-                ><FaHeart size={14} /></button>
-                <div className="star-rating">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button key={n} type="button" className={`star-btn ${n <= myRating ? 'on' : ''}`} onClick={() => {
-                      const next = myRating === n ? 0 : n
-                      setMyRating(next)
-                      setRating('movie', params.slug, next, { title, poster: meta.poster })
-                    }} aria-label={`Rate ${n} out of 5`}><FaStar /></button>
-                  ))}
-                </div>
-              </div>
+    <TheaterFrame
+      title={title}
+      subtitle={subtitle}
+      backdrop={movie?.backdrop_path}
+      backHref={`/details/${params.slug}`}
+      sidebarLabel="More like this"
+      iframeRef={iframeRef}
+      iframeKey={iframeKey}
+      src={src}
+      iframeTitle="Movie player"
+      onLoad={handleLoad}
+      wontPlay={wontPlay}
+      wontPlayMessage="VidRift couldn’t load this title. Try again in a moment or check back later."
+      onRetry={retryPlayer}
+      resumeNotice={resumeNotice}
+      onDismissResume={() => setResumeNotice('')}
+      actions={actions}
+    >
+      <h2>More like this</h2>
+      <div className="rail-list">
+        {recommendations.length === 0 && (
+          <p style={{ color: '#9aa8bc', fontSize: 14, margin: 0 }}>No recommendations available.</p>
+        )}
+        {recommendations.map((item) => (
+          <Link
+            key={item.id}
+            href={`/details/${item.id}`}
+            className="rail-item"
+            onClick={() => rememberTitle(item.id, item.title)}
+          >
+            {item.poster_path ? (
+              <Image src={`${IMG}/w185${item.poster_path}`} alt={item.title || 'Poster'} width={58} height={87} loading="lazy" />
+            ) : <div className="rail-thumb" />}
+            <div>
+              <h3>{item.title}</h3>
+              <p>{item.release_date ? new Date(item.release_date).getFullYear() : 'Movie'}{item.vote_average ? ` · ★ ${item.vote_average.toFixed(1)}` : ''}</p>
             </div>
-
-            <div className="player-box">
-              <iframe
-                ref={iframeRef}
-                key={iframeKey}
-                src={src}
-                className="player-frame"
-                allowFullScreen
-                allow="encrypted-media; autoplay; picture-in-picture"
-                title="Movie player"
-                onLoad={handleLoad}
-              />
-              {wontPlay && (
-                <div className="player-status-overlay">
-                  <div>
-                    <h3>This title isn&apos;t playing right now</h3>
-                    <p>All available servers failed for this movie. Try again in a moment or check back later.</p>
-                    <button type="button" className="play-btn" onClick={retryPlayer}>Retry player</button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {resumeNotice && (
-              <div className="resume-toast">
-                <span>{resumeNotice}</span>
-                <button type="button" onClick={() => setResumeNotice('')} aria-label="Dismiss">×</button>
-              </div>
-            )}
-
-            <p className="shortcut-hints">
-              Player shortcuts: <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> seek · <kbd>F</kbd> fullscreen · <kbd>M</kbd> mute · <kbd>C</kbd> subtitles
-            </p>
-
-            {/* Fallback source selector commented out — VidRift handles all sources
-            <div className="player-toolbar player-toolbar-bottom">
-              <div className="toolbar-group">
-                <label className="toolbar-label" htmlFor="aggregator">Fallback source</label>
-                <select id="aggregator" className="select-input toolbar-select" value={aggregator} onChange={(e) => setAggregator(e.target.value)}>
-                  {AGGREGATORS.map((a) => (<option key={a.id} value={a.id}>{a.name}</option>))}
-                </select>
-              </div>
-            </div>
-            */}
-          </section>
-
-          <aside className="panel rail-panel">
-            <h2>More like this</h2>
-            <div className="rail-list">
-              {recommendations.length === 0 && (
-                <p style={{ color: '#9aa8bc', fontSize: 14, margin: 0 }}>No recommendations available.</p>
-              )}
-              {recommendations.map((item) => (
-                <Link
-                  key={item.id}
-                  href={`/details/${item.id}`}
-                  className="rail-item"
-                  onClick={() => rememberTitle(item.id, item.title)}
-                >
-                  {item.poster_path ? (
-                    <Image src={`https://image.tmdb.org/t/p/w185${item.poster_path}`} alt={item.title || 'Poster'} width={58} height={87} loading="lazy" />
-                  ) : <div className="rail-thumb" />}
-                  <div>
-                    <h3>{item.title}</h3>
-                    <p>{item.release_date ? new Date(item.release_date).getFullYear() : 'Movie'}{item.vote_average ? ` · ★ ${item.vote_average.toFixed(1)}` : ''}</p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </aside>
-        </div>
-      </main>
-    </div>
+          </Link>
+        ))}
+      </div>
+    </TheaterFrame>
   )
 }
 

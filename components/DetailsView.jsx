@@ -72,9 +72,17 @@ export default function DetailsView({ type, details, videos, credits, similar, r
       title,
       poster: details.poster_path || null,
       genres: (details.genres || []).map((g) => g.id),
+      runtime: details.runtime || 0,
+      vote_average: details.vote_average || 0,
+      release_date: details.release_date || null,
+      first_air_date: details.first_air_date || null,
+      year: year !== '—' ? year : null,
+      original_language: details.original_language || null,
+      origin_country: details.origin_country || [],
+      director: (credits?.crew || []).find((c) => c.job === 'Director')?.name || null,
     })
     rememberTitle(details.id, title)
-  }, [type, details.id, title, details.poster_path])
+  }, [type, details.id, title, details.poster_path, details.genres, details.runtime, details.vote_average, details.release_date, details.first_air_date, details.original_language, details.origin_country, year, credits])
 
   useEffect(() => {
     router.prefetch(playHref)
@@ -346,7 +354,7 @@ export default function DetailsView({ type, details, videos, credits, similar, r
             </div>
             <div className="person-strip">
               {cast.map((person) => (
-                <div key={person.id} className="person-card">
+                <Link key={person.id} href={`/person/${person.id}`} className="person-card">
                   <div className="person-photo">
                     {person.profile_path && (
                       <Image src={`${IMG}/w185${person.profile_path}`} alt={person.name} fill sizes="130px" loading="lazy" />
@@ -354,12 +362,17 @@ export default function DetailsView({ type, details, videos, credits, similar, r
                   </div>
                   <strong>{person.name}</strong>
                   <span>{person.character || 'Cast'}</span>
-                </div>
+                </Link>
               ))}
             </div>
             {crew.length > 0 && (
               <p style={{ marginTop: 14, fontSize: 13, color: 'var(--muted)' }}>
-                {crew.map((c) => `${c.job}: ${c.name}`).join(' · ')}
+                {crew.map((c, i) => (
+                  <span key={`${c.id}-${c.job}`}>
+                    {i > 0 ? ' · ' : ''}
+                    <Link href={`/person/${c.id}`} className="inline-person-link">{c.job}: {c.name}</Link>
+                  </span>
+                ))}
               </p>
             )}
           </section>

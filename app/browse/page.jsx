@@ -17,15 +17,32 @@ const RUNTIMES = [
   { value: 'gte:120', label: 'Over 120 min' },
 ]
 
+const MOODS = [
+  { id: 'feelgood', label: 'Feel-good', type: 'movie', genre: '35,10751', sort: 'vote_average.desc', note: 'Comedies & family picks with strong ratings' },
+  { id: 'mindbending', label: 'Mind-bending', type: 'movie', genre: '9648,878,53', sort: 'vote_average.desc', note: 'Mystery, sci-fi and thrillers' },
+  { id: 'scifi', label: 'Sci-fi worlds', type: 'movie', genre: '878', sort: 'popularity.desc', note: 'Big ideas and new worlds' },
+  { id: 'action', label: 'Action rush', type: 'movie', genre: '28', sort: 'popularity.desc', note: 'High-energy action' },
+  { id: 'romance', label: 'Date night', type: 'movie', genre: '10749', sort: 'popularity.desc', note: 'Romance picks' },
+  { id: 'horror', label: 'Late-night horror', type: 'movie', genre: '27', sort: 'popularity.desc', note: 'Scary and suspenseful' },
+  { id: 'short', label: 'Under 100 min', type: 'movie', genre: '', sort: 'vote_average.desc', runtime: 'lte:100', note: 'Quick watches' },
+  { id: 'gems', label: 'Hidden gems', type: 'movie', genre: '', sort: 'vote_average.desc', minVotes: 200, maxVotes: 2000, note: 'Highly rated but less mainstream' },
+  { id: 'family', label: 'Family night', type: 'movie', genre: '10751,16', sort: 'popularity.desc', note: 'For everyone' },
+  { id: 'binge', label: 'Binge-worthy series', type: 'tv', genre: '', sort: 'popularity.desc', note: 'Popular TV to sink into' },
+]
+
 function BrowseContent() {
   const router = useRouter()
   const params = useSearchParams()
-  const [type, setType] = useState(params.get('type') === 'tv' ? 'tv' : 'movie')
-  const [genre, setGenre] = useState(params.get('genre') || '')
-  const [sort, setSort] = useState(params.get('sort') || 'popularity.desc')
+  const initialMood = MOODS.find((m) => m.id === params.get('mood')) || null
+  const [mood, setMood] = useState(initialMood?.id || '')
+  const [type, setType] = useState(params.get('type') === 'tv' ? 'tv' : (initialMood?.type || 'movie'))
+  const [genre, setGenre] = useState(params.get('genre') || initialMood?.genre || '')
+  const [sort, setSort] = useState(params.get('sort') || initialMood?.sort || 'popularity.desc')
   const [year, setYear] = useState(params.get('year') || '')
-  const [runtime, setRuntime] = useState('')
+  const [runtime, setRuntime] = useState(initialMood?.runtime || '')
   const [language, setLanguage] = useState('')
+  const [voteCountCap, setVoteCountCap] = useState(initialMood?.maxVotes || null)
+  const [minVotes, setMinVotes] = useState(initialMood?.minVotes || null)
   const [page, setPage] = useState(1)
   const [items, setItems] = useState([])
   const [totalPages, setTotalPages] = useState(1)
@@ -47,7 +64,9 @@ function BrowseContent() {
       if (type === 'movie') q.set('primary_release_year', year)
       else q.set('first_air_date_year', year)
     }
-    if (sort === 'vote_average.desc' && !q.has('vote_count.gte')) q.set('vote_count.gte', '300')
+    if (sort === 'vote_average.desc' && !q.has('vote_count.gte')) q.set('vote_count.gte', String(minVotes || 300))
+    if (minVotes && sort !== 'vote_average.desc') q.set('vote_count.gte', String(minVotes))
+    if (voteCountCap) q.set('vote_count.lte', String(voteCountCap))
     if (type === 'movie') {
       if (runtime) {
         if (runtime.startsWith('lte:')) q.set('with_runtime.lte', runtime.split(':')[1])
@@ -61,7 +80,7 @@ function BrowseContent() {
       if (language) q.set('with_original_language', language)
     }
     return `/discover/${type}?${q.toString()}`
-  }, [type, genre, sort, year, runtime, language])
+  }, [type, genre, sort, year, runtime, language, minVotes, voteCountCap])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -98,11 +117,33 @@ function BrowseContent() {
     }
   }
 
+  const applyMood = (nextMood) => {
+    if (!nextMood || mood === nextMood.id) {
+      setMood('')
+      setVoteCountCap(null)
+      setMinVotes(null)
+      return
+    }
+    setMood(nextMood.id)
+    setType(nextMood.type)
+    setGenre(nextMood.genre || '')
+    setSort(nextMood.sort || 'popularity.desc')
+    setRuntime(nextMood.runtime || '')
+    setYear('')
+    setLanguage('')
+    setVoteCountCap(nextMood.maxVotes || null)
+    setMinVotes(nextMood.minVotes || null)
+    router.replace(`/browse?type=${nextMood.type}&mood=${nextMood.id}`, { scroll: false })
+  }
+
   const switchType = (next) => {
     setType(next)
     setGenre('')
     setRuntime('')
     setSort('popularity.desc')
+    setMood('')
+    setVoteCountCap(null)
+    setMinVotes(null)
     router.replace(`/browse?type=${next}`, { scroll: false })
   }
 
@@ -120,6 +161,16 @@ function BrowseContent() {
 
         <div className="panel browse-controls">
           <div className="filter-row">
+            <span className="filter-label">Mood</span>
+            <button type="button" className={`chip ${!mood ? 'active' : ''}`} onClick={() => applyMood(null)}>All</button>
+            {MOODS.map((m) => (
+              <button key={m.id} type="button" className={`chip ${mood === m.id ? 'active' : ''}`} onClick={() => applyMood(m)} title={m.note}>
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="filter-row">
             <span className="filter-label">Type</span>
             <button type="button" className={`chip ${type === 'movie' ? 'active' : ''}`} onClick={() => switchType('movie')}>Movies</button>
             <button type="button" className={`chip ${type === 'tv' ? 'active' : ''}`} onClick={() => switchType('tv')}>TV Series</button>
@@ -127,9 +178,9 @@ function BrowseContent() {
 
           <div className="filter-row">
             <span className="filter-label">Genre</span>
-            <button type="button" className={`chip ${!genre ? 'active' : ''}`} onClick={() => setGenre('')}>All</button>
+            <button type="button" className={`chip ${!genre ? 'active' : ''}`} onClick={() => { setGenre(''); setMood(''); }}>All</button>
             {genres.slice(0, 14).map((g) => (
-              <button key={g.id} type="button" className={`chip ${genre === String(g.id) ? 'active' : ''}`} onClick={() => setGenre(String(g.id))}>
+              <button key={g.id} type="button" className={`chip ${genre === String(g.id) ? 'active' : ''}`} onClick={() => { setGenre(String(g.id)); setMood(''); }}>
                 {g.name}
               </button>
             ))}
@@ -138,23 +189,23 @@ function BrowseContent() {
           <div className="filter-row">
             <span className="filter-label">Refine</span>
             <div className="browse-selects">
-              <select className="select-input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort by">
+              <select className="select-input" value={sort} onChange={(e) => { setSort(e.target.value); setMood(''); }} aria-label="Sort by">
                 <option value="popularity.desc">Most popular</option>
                 <option value="vote_average.desc">Highest rated</option>
                 <option value={type === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc'}>Newest first</option>
                 <option value={type === 'movie' ? 'release_date.asc' : 'first_air_date.asc'}>Oldest first</option>
                 {type === 'movie' && <option value="revenue.desc">Highest grossing</option>}
               </select>
-              <select className="select-input" value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year">
+              <select className="select-input" value={year} onChange={(e) => { setYear(e.target.value); setMood(''); }} aria-label="Year">
                 <option value="">Any year</option>
                 {YEARS.filter(Boolean).map((y) => <option key={y} value={y}>{y}</option>)}
               </select>
               {type === 'movie' && (
                 <>
-                  <select className="select-input" value={runtime} onChange={(e) => setRuntime(e.target.value)} aria-label="Runtime">
+                  <select className="select-input" value={runtime} onChange={(e) => { setRuntime(e.target.value); setMood(''); }} aria-label="Runtime">
                     {RUNTIMES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                   </select>
-                  <select className="select-input" value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language">
+                  <select className="select-input" value={language} onChange={(e) => { setLanguage(e.target.value); setMood(''); }} aria-label="Language">
                     <option value="">Any language</option>
                     <option value="en">English</option>
                     <option value="ko">Korean</option>
